@@ -82,6 +82,7 @@ public static class InfrastructureDependencyInjection
         services.TryAddSingleton<ITokenService, JwtTokenService>();
 
         services.TryAddSingleton<IAuthService, AuthService>();
+        services.TryAddSingleton<IUserAdminService, UserAdminService>();
         services.TryAddSingleton<IRecipeService, RecipeService>();
 
         return services;

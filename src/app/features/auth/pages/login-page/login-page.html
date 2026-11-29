@@ -1,13 +1,15 @@
 <section class="auth-card">
   <h1 class="auth-card__title">Вход</h1>
-  <p class="auth-card__hint">Демо-доступ: demo&#64;kulibook.ru / demo123</p>
+  <p class="auth-card__hint">
+    Демо: demo / demo123 · администратор: admin / admin123
+  </p>
 
   <form class="auth-card__form" [formGroup]="form" (ngSubmit)="onSubmit()">
     <label class="field">
-      <span class="field__label">Email</span>
-      <input class="field__input" type="email" formControlName="email" placeholder="you@example.com" />
-      @if (form.controls.email.touched && form.controls.email.invalid) {
-        <span class="field__error">Введите корректный email</span>
+      <span class="field__label">Логин</span>
+      <input class="field__input" type="text" formControlName="login" placeholder="Ваш логин" />
+      @if (form.controls.login.touched && form.controls.login.invalid) {
+        <span class="field__error">Логин не короче 3 символов</span>
       }
     </label>
 

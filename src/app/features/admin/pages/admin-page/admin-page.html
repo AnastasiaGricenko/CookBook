@@ -1,0 +1,114 @@
+<section class="admin-page">
+  <header class="admin-page__head">
+    <div>
+      <h1 class="admin-page__title">Админ-панель</h1>
+      <p class="admin-page__hint">
+        Пользователей: {{ users().length }}, из них заблокировано: {{ bannedCount() }}.
+        Рецептов в каталоге: {{ recipes().length }}.
+      </p>
+    </div>
+    <a class="admin-page__back" routerLink="/recipes">← К рецептам</a>
+  </header>
+
+  @if (loading()) {
+    <p class="admin-page__loading">Загрузка данных…</p>
+  } @else {
+    <section class="admin-card">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title">Пользователи</h2>
+      </div>
+
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Имя</th>
+              <th>Логин</th>
+              <th>Email</th>
+              <th>Роль</th>
+              <th>Статус</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr>
+                <td>{{ user.fullName }}</td>
+                <td>{{ user.login }}</td>
+                <td>{{ user.email }}</td>
+                <td>{{ user.role === 'admin' ? 'Администратор' : 'Пользователь' }}</td>
+                <td>
+                  <span
+                    class="admin-badge"
+                    [class.admin-badge--banned]="user.isBanned"
+                  >
+                    {{ user.isBanned ? 'Заблокирован' : 'Активен' }}
+                  </span>
+                </td>
+                <td class="admin-table__actions">
+                  @if (user.id === currentUserId()) {
+                    <span class="admin-table__self">Это вы</span>
+                  } @else {
+                    <button
+                      class="btn"
+                      [class.btn--danger]="!user.isBanned"
+                      [class.btn--secondary]="user.isBanned"
+                      type="button"
+                      [disabled]="busyId() === user.id"
+                      (click)="toggleBan(user)"
+                    >
+                      {{ user.isBanned ? 'Разблокировать' : 'Заблокировать' }}
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-card">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title">Все рецепты</h2>
+        <a class="admin-card__link" routerLink="/recipes/new">Добавить рецепт</a>
+      </div>
+
+      @if (recipes().length) {
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Название</th>
+                <th>Автор</th>
+                <th>Время</th>
+                <th>Ккал</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (recipe of recipes(); track recipe.id) {
+                <tr>
+                  <td>{{ recipe.title }}</td>
+                  <td>{{ recipe.author }}</td>
+                  <td>{{ recipe.timeMinutes }} мин</td>
+                  <td>{{ recipe.kcal }}</td>
+                  <td class="admin-table__actions">
+                    <a
+                      class="btn btn--secondary"
+                      [routerLink]="['/recipes', recipe.id, 'edit']"
+                    >
+                      Редактировать
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="admin-card__empty">В каталоге пока нет рецептов.</p>
+      }
+    </section>
+  }
+</section>

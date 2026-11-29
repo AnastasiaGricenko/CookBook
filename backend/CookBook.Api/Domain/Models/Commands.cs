@@ -2,20 +2,21 @@ using CookBook.Api.Domain.Entities;
 
 namespace CookBook.Api.Domain.Models;
 
-/// <summary>Команда входа.</summary>
-public sealed record LoginCommand(string Email, string Password);
+/// <summary>Команда входа: логин и пароль.</summary>
+public sealed record LoginCommand(string Login, string Password);
 
-/// <summary>Команда регистрации.</summary>
-public sealed record RegisterCommand(string Name, string Email, string Password);
+/// <summary>Команда регистрации: ФИО, логин, email и пароль.</summary>
+public sealed record RegisterCommand(string Name, string Login, string Email, string Password);
 
 /// <summary>Результат успешной аутентификации: пользователь и подписанный токен.</summary>
 public sealed record AuthResult(User User, string Token);
 
 /// <summary>
-/// Команда создания рецепта. Автор в команду не входит: он берётся из сессии
-/// (анти-mass-assignment). Пустые коллекции трактуются как отсутствующие.
+/// Команда сохранения рецепта (создание или редактирование). Автор в команду
+/// не входит: он берётся из сессии/существующего рецепта (анти-mass-assignment).
+/// Пустые коллекции трактуются как отсутствующие.
 /// </summary>
-public sealed record CreateRecipeCommand(
+public sealed record SaveRecipeCommand(
     string? Title,
     string? ImageUrl,
     int TimeMinutes,

@@ -23,8 +23,14 @@ public sealed class DomainValidationException : Exception
         new(ValidationTexts.InvalidForm, errors);
 }
 
-/// <summary>Отказ аутентификации/авторизации — HTTP 401.</summary>
+/// <summary>Отказ аутентификации — HTTP 401.</summary>
 public sealed class UnauthorizedException(string message) : Exception(message);
+
+/// <summary>Пользователь аутентифицирован, но действие ему запрещено — HTTP 403.</summary>
+public sealed class ForbiddenException(string message) : Exception(message);
+
+/// <summary>Конфликт уникальности (занятый логин или email) — HTTP 409.</summary>
+public sealed class ConflictException(string message) : Exception(message);
 
 /// <summary>Запрошенный ресурс не найден — HTTP 404.</summary>
 public sealed class NotFoundException(string message) : Exception(message);

@@ -1,3 +1,4 @@
+using CookBook.Api.Domain.Entities;
 using CookBook.Api.Domain.Models;
 using CookBook.Api.Domain.Services;
 using CookBook.Api.Presentation.Contracts;
@@ -8,8 +9,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace CookBook.Api.Presentation.Controllers;
 
 /// <summary>
-/// Каталог рецептов: список, карточка, похожие и создание.
-/// Список/карточка/похожие публичны; создание — только для владельца сессии.
+/// Каталог рецептов: список, карточка, похожие, создание и редактирование.
+/// Список/карточка/похожие публичны; запись — только для авторизованных,
+/// причём обычный пользователь меняет только свои рецепты, администратор — любые.
 /// </summary>
 [Route("api/v1/recipes")]
 public sealed class RecipesController(IRecipeService recipeService) : ApiControllerBase
@@ -76,16 +78,56 @@ public sealed class RecipesController(IRecipeService recipeService) : ApiControl
     /// а не из тела (анти-mass-assignment); для гостя — 401.
     /// </summary>
     [HttpPost]
-    [Authorize]
+    [Authorize(Roles = UserRoles.User + "," + UserRoles.Admin)]
     [ProducesResponseType(typeof(RecipeDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<RecipeDto>> Create([FromBody] CreateRecipeRequest? request)
+    public async Task<ActionResult<RecipeDto>> Create([FromBody] SaveRecipeRequest? request)
     {
-        var body = Body(request);
+        var command = ToCommand(Body(request));
+
+        var recipe = await recipeService.CreateAsync(command, CurrentUserId, HttpContext.RequestAborted);
+
+        return CreatedAtAction(
+            nameof(Get),
+            new { id = recipe.Id },
+            DtoMapper.ToDto(recipe));
+    }
+
+    /// <summary>
+    /// Редактирует рецепт. Автор может менять свой рецепт, администратор — любой;
+    /// чужая попытка обычного пользователя → 403.
+    /// </summary>
+    [HttpPut("{id}")]
+    [Authorize(Roles = UserRoles.User + "," + UserRoles.Admin)]
+    [ProducesResponseType(typeof(RecipeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecipeDto>> Update(
+        string id,
+        [FromBody] SaveRecipeRequest? request)
+    {
+        var recipeId = ParseId(id);
+        var command = ToCommand(Body(request));
+
+        var recipe = await recipeService.UpdateAsync(
+            recipeId,
+            command,
+            CurrentUserId,
+            CurrentUserRole,
+            HttpContext.RequestAborted);
+
+        return Ok(DtoMapper.ToDto(recipe));
+    }
+
+    /// <summary>Преобразует HTTP-тело в доменную команду (общую для create/update).</summary>
+    private static SaveRecipeCommand ToCommand(SaveRecipeRequest body)
+    {
         var nutrition = body.Nutrition;
 
-        var command = new CreateRecipeCommand(
+        return new SaveRecipeCommand(
             body.Title,
             body.ImageUrl,
             body.TimeMinutes ?? 0,
@@ -104,12 +146,5 @@ public sealed class RecipesController(IRecipeService recipeService) : ApiControl
                 .Select(item => new RecipeStepInput(item?.Title, item?.Text))
                 .ToList(),
             body.Tags);
-
-        var recipe = await recipeService.CreateAsync(command, CurrentUserId, HttpContext.RequestAborted);
-
-        return CreatedAtAction(
-            nameof(Get),
-            new { id = recipe.Id },
-            DtoMapper.ToDto(recipe));
     }
 }

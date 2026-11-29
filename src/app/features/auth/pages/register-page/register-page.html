@@ -7,7 +7,17 @@
       <span class="field__label">Имя</span>
       <input class="field__input" type="text" formControlName="name" placeholder="Как вас зовут?" />
       @if (form.controls.name.touched && form.controls.name.invalid) {
-        <span class="field__error">Укажите имя</span>
+        <span class="field__error">Имя — не менее 2 символов</span>
+      }
+    </label>
+
+    <label class="field">
+      <span class="field__label">Логин</span>
+      <input class="field__input" type="text" formControlName="login" placeholder="Например, maria" />
+      @if (form.controls.login.touched && form.controls.login.invalid) {
+        <span class="field__error">
+          Логин — от 3 символов: латиница, цифры, точка, дефис и подчёркивание
+        </span>
       }
     </label>
 

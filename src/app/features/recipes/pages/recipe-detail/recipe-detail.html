@@ -5,7 +5,14 @@
     </div>
 
     <header class="recipe-detail__header">
-      <h1 class="recipe-detail__title">{{ item.title }}</h1>
+      <div class="recipe-detail__title-row">
+        <h1 class="recipe-detail__title">{{ item.title }}</h1>
+        @if (canEdit()) {
+          <a class="btn btn--secondary" [routerLink]="['/recipes', item.id, 'edit']">
+            Редактировать
+          </a>
+        }
+      </div>
 
       <div class="recipe-detail__meta">
         <span>{{ item.timeMinutes }} мин</span>

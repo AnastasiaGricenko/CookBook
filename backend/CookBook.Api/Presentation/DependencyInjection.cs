@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using CookBook.Api.Domain;
+using CookBook.Api.Domain.Repositories;
 using CookBook.Api.Infrastructure.Options;
 using CookBook.Api.Presentation.Controllers;
 using CookBook.Api.Presentation.Contracts;
@@ -26,6 +28,9 @@ public static class PresentationDependencyInjection
     public const string CorsPolicyName = "frontend";
 
     private const long MaxRequestBodySize = 1024 * 1024;
+
+    /// <summary>Метка HttpContext.Items: токен валиден, но пользователь заблокирован.</summary>
+    private const string BannedItemKey = "cookbook:banned";
 
     /// <summary>Регистрирует презентационный слой.</summary>
     public static IServiceCollection AddPresentation(
@@ -114,7 +119,8 @@ public static class PresentationDependencyInjection
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = signingKey,
                     ClockSkew = TimeSpan.FromSeconds(30),
-                    NameClaimType = JwtRegisteredClaimNames.Sub,
+                    NameClaimType = "login",
+                    RoleClaimType = "role",
                 };
 
                 jwt.Events = new JwtBearerEvents
@@ -129,16 +135,53 @@ public static class PresentationDependencyInjection
 
                         return Task.CompletedTask;
                     },
+                    OnTokenValidated = async context =>
+                    {
+                        // Токен подписан и не истёк, но блокировка должна действовать
+                        // немедленно: проверяем актуальный флаг в БД на каждом запросе.
+                        var rawId = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
+                        if (!Guid.TryParse(rawId, out var userId))
+                        {
+                            context.Fail("В токене нет идентификатора пользователя.");
+                            return;
+                        }
+
+                        var users = context.HttpContext.RequestServices
+                            .GetRequiredService<IUserRepository>();
+                        var user = await users.FindByIdAsync(
+                            userId,
+                            context.HttpContext.RequestAborted);
+
+                        if (user is null)
+                        {
+                            context.Fail("Пользователь не найден.");
+                            return;
+                        }
+
+                        if (user.IsBanned)
+                        {
+                            context.HttpContext.Items[BannedItemKey] = true;
+                            context.Fail(Messages.UserBanned);
+                        }
+                    },
                     OnChallenge = async context =>
                     {
                         // Подавляем стандартный ответ: клиент ждёт единый ErrorResponse.
                         context.HandleResponse();
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        context.Response.ContentType = "application/json; charset=utf-8";
 
-                        var body = new ErrorResponse(Messages.Unauthorized);
-                        await context.Response.WriteAsync(
-                            JsonSerializer.Serialize(body, JsonDefaults.Options));
+                        var banned = context.HttpContext.Items.ContainsKey(BannedItemKey);
+                        await WriteErrorAsync(
+                            context.HttpContext,
+                            banned ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized,
+                            banned ? Messages.UserBanned : Messages.Unauthorized);
+                    },
+                    OnForbidden = async context =>
+                    {
+                        // Роль не подошла ([Authorize(Roles = ...)]) — тоже единый формат.
+                        await WriteErrorAsync(
+                            context.HttpContext,
+                            StatusCodes.Status403Forbidden,
+                            Messages.Forbidden);
                     },
                     OnAuthenticationFailed = context =>
                     {
@@ -156,5 +199,15 @@ public static class PresentationDependencyInjection
             });
 
         return services;
+    }
+
+    /// <summary>Единый JSON-ответ для событий JWT-аутентификации.</summary>
+    private static async Task WriteErrorAsync(HttpContext context, int statusCode, string message)
+    {
+        context.Response.StatusCode = statusCode;
+        context.Response.ContentType = "application/json; charset=utf-8";
+
+        var body = new ErrorResponse(message);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(body, JsonDefaults.Options));
     }
 }

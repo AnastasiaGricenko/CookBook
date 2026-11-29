@@ -1,0 +1,131 @@
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.admin-page__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.admin-page__title {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+
+.admin-page__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.admin-page__back {
+  color: var(--text-secondary);
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.admin-page__loading {
+  padding: 32px 0;
+  color: var(--text-secondary);
+}
+
+.admin-card {
+  padding: 20px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.admin-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.admin-card__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.admin-card__link {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.admin-card__empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 12px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
+
+.admin-table__actions {
+  text-align: right;
+
+  .btn {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+}
+
+.admin-table__self {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.admin-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: rgba(76, 175, 80, 0.15);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-badge--banned {
+  background: rgba(244, 67, 54, 0.15);
+  color: var(--danger);
+}
+
+@media (max-width: 700px) {
+  .admin-page__head {
+    flex-direction: column;
+    gap: 8px;
+  }
+}

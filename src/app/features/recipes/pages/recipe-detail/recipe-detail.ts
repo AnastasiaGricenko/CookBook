@@ -10,10 +10,20 @@
  *  - рецепт и похожие грузятся параллельно;
  *  - ошибка не роняет страницу: показывается уведомление, состояние сбрасывается.
  */
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../../shared/api-error';
 import { Recipe, RecipeCard as RecipeCardModel } from '../../../../shared/models';
 import { NotificationService } from '../../../../shared/notifications/notification-service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { RecipeService } from '../../../../core/services/recipe.service';
 import { IngredientList } from '../../components/ingredient-list/ingredient-list';
 import { NutritionGrid } from '../../components/nutrition-grid/nutrition-grid';
@@ -23,13 +33,14 @@ import { StepsSection } from '../../components/steps-section/steps-section';
 
 @Component({
   selector: 'app-recipe-detail',
-  imports: [NutritionGrid, IngredientList, SeasoningPanel, StepsSection, SimilarRecipes],
+  imports: [NutritionGrid, IngredientList, SeasoningPanel, StepsSection, SimilarRecipes, RouterLink],
   templateUrl: './recipe-detail.html',
   styleUrl: './recipe-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RecipeDetailPage {
   private readonly recipesService = inject(RecipeService);
+  private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
 
   /** Идентификатор рецепта из маршрута (component input binding). */
@@ -40,6 +51,13 @@ export class RecipeDetailPage {
 
   protected readonly recipe = this.recipeState.asReadonly();
   protected readonly similar = this.similarState.asReadonly();
+
+  /** Редактировать может автор рецепта или администратор. */
+  protected readonly canEdit = computed(() => {
+    const item = this.recipe();
+    const user = this.auth.currentUser();
+    return !!item && !!user && (user.role === 'admin' || user.id === item.authorId);
+  });
 
   constructor() {
     // id реактивен: переход между рецептами переиспользует компонент.

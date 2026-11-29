@@ -7,6 +7,7 @@
  *
  * Гарантии:
  *  - authGuard закрывает приватные маршруты и уводит гостя на /auth/register;
+ *  - adminGuard пускает только администратора, остальных — на их домашний маршрут;
  *  - guestGuard не пускает авторизованного в раздел auth (ведёт на ROLE_HOME);
  *  - homeGuard канонизирует вход «/» и «**» на домашний маршрут роли;
  *  - проверка асинхронная: сессия восстанавливается по GET /auth/me,
@@ -16,11 +17,15 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { UserRole } from '../../shared/models';
 
-/** Домашний маршрут роли: и гость, и пользователь видят каталог рецептов. */
-export const ROLE_HOME: Record<'guest' | 'user', string> = {
-  guest: '/recipes',
+/**
+ * Домашний маршрут роли: администратор попадает в панель, обычный
+ * пользователь — в каталог рецептов.
+ */
+export const ROLE_HOME: Record<UserRole, string> = {
   user: '/recipes',
+  admin: '/admin',
 };
 
 export const authGuard: CanActivateFn = async () => {
@@ -29,17 +34,31 @@ export const authGuard: CanActivateFn = async () => {
   return (await auth.loadMe()) ? true : router.createUrlTree(['/auth/register']);
 };
 
+/** Пропускает только администратора; гостя — на вход, пользователя — в каталог. */
+export const adminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.loadMe();
+
+  if (!user) {
+    return router.createUrlTree(['/auth/login']);
+  }
+
+  return user.role === 'admin' ? true : router.createUrlTree(['/recipes']);
+};
+
 export const guestGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return (await auth.loadMe()) ? router.createUrlTree([ROLE_HOME.user]) : true;
+  const user = await auth.loadMe();
+  return user ? router.createUrlTree([ROLE_HOME[user.role]]) : true;
 };
 
 export const homeGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  const role = (await auth.loadMe()) ? 'user' : 'guest';
-  return router.createUrlTree([ROLE_HOME[role]]);
+  const user = await auth.loadMe();
+  return router.createUrlTree([user ? ROLE_HOME[user.role] : '/recipes']);
 };
 
 /**

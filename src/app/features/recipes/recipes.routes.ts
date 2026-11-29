@@ -7,6 +7,7 @@
  *
  * Гарантии:
  *  - 'new' объявлен раньше ':id', иначе создание перехватится как идентификатор;
+ *  - ':id/edit' объявлен раньше ':id' и закрыт authGuard;
  *  - создание закрыто authGuard: гость уходит на /auth/register;
  *  - каждая страница подключена loadComponent — чанк грузится при первой
  *    навигации; компоненты страниц и их зависимости в стартовый бандл
@@ -28,6 +29,13 @@ export const RECIPES_ROUTES: Routes = [
       import('./pages/recipe-create/recipe-create').then(m => m.RecipeCreatePage),
     canActivate: [authGuard],
     title: 'КулиBook — Новый рецепт',
+  },
+  {
+    path: ':id/edit',
+    loadComponent: () =>
+      import('./pages/recipe-create/recipe-create').then(m => m.RecipeCreatePage),
+    canActivate: [authGuard],
+    title: 'КулиBook — Редактирование рецепта',
   },
   {
     path: ':id',

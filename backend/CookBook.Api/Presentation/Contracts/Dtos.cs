@@ -1,7 +1,30 @@
 namespace CookBook.Api.Presentation.Contracts;
 
-/// <summary>Текущий пользователь (форма MeDto клиента).</summary>
-public sealed record UserDto(Guid Id, string Email, string Name, string? AvatarUrl);
+/// <summary>
+/// Текущий пользователь (форма MeDto клиента). Поле passwordHash сюда не входит
+/// никогда; role выводится из БД и повторяется в JWT.
+/// </summary>
+public sealed record UserDto(
+    Guid Id,
+    string Login,
+    string FullName,
+    string Email,
+    string Role,
+    string? AvatarUrl);
+
+/// <summary>
+/// Пользователь в админ-панели: те же публичные поля плюс статус блокировки.
+/// Хеш пароля не входит.
+/// </summary>
+public sealed record AdminUserDto(
+    Guid Id,
+    string Login,
+    string FullName,
+    string Email,
+    string Role,
+    bool IsBanned,
+    string? AvatarUrl,
+    DateTimeOffset CreatedAt);
 
 /// <summary>Пищевая ценность.</summary>
 public sealed record NutritionDto(int Kcal, int Protein, int Fat, int Carbs);

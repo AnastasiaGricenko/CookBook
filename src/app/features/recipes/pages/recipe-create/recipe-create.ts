@@ -1,24 +1,36 @@
 /**
- * RecipeCreatePage — страница создания рецепта.
+ * RecipeCreatePage — страница создания и редактирования рецепта.
  *
  * Роль в архитектуре: страница-контейнер фичи recipes. Владеет формой с
  * динамическими списками ингредиентов и шагов, вызывает RecipeService и
- * уводит автора на карточку созданного рецепта.
+ * уводит автора на карточку сохранённого рецепта.
  *
  * Гарантии:
  *  - страница доступна только авторизованным (authGuard на маршруте);
+ *  - при наличии :id форма заполняется существующим рецептом;
+ *  - обычный пользователь может редактировать только свои рецепты, admin — любые
+ *    (клиент проверяет для UX, сервер — окончательно);
  *  - защита от двойного сабмита через контроллер submitting();
  *  - автора сервер берёт из сессии — в теле запроса его нет;
  *  - списки «приправы» и «теги» вводятся строкой через запятую и нормализуются.
  */
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../../../core/services/auth.service';
 import { RecipeService } from '../../../../core/services/recipe.service';
 import { toApiError } from '../../../../shared/api-error';
 import { submitting } from '../../../../shared/loading/submitting';
 import { NotificationService } from '../../../../shared/notifications/notification-service';
-import { Difficulty } from '../../../../shared/models';
+import { Difficulty, Recipe } from '../../../../shared/models';
 
 /** Доступные изображения: своих ассетов у пользователя нет, выбор из каталога. */
 const IMAGE_OPTIONS = [
@@ -60,15 +72,23 @@ function splitList(value: string): string[] {
 export class RecipeCreatePage {
   private readonly fb = inject(FormBuilder);
   private readonly recipesService = inject(RecipeService);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly notifications = inject(NotificationService);
 
+  /** Идентификатор рецепта из маршрута ':id/edit'; на создании отсутствует. */
+  readonly id = input<string>();
+
+  protected readonly isEdit = computed(() => this.id() !== undefined);
   protected readonly submitting = submitting();
+  protected readonly loading = signal(false);
   protected readonly imageOptions = IMAGE_OPTIONS;
+
+  private loadedId: string | null = null;
 
   protected readonly form = this.fb.group({
     title: ['', [Validators.required, Validators.maxLength(100)]],
-    imageUrl: [IMAGE_OPTIONS[0].value, [Validators.required]],
+    imageUrl: [IMAGE_OPTIONS[0].value as string, [Validators.required]],
     timeMinutes: [30, [Validators.required, Validators.min(1), Validators.max(1440)]],
     servings: [2, [Validators.required, Validators.min(1), Validators.max(100)]],
     difficulty: ['Средняя' as Difficulty, [Validators.required]],
@@ -84,6 +104,20 @@ export class RecipeCreatePage {
     steps: this.fb.array([this.stepRow()]),
     tags: [''],
   });
+
+  constructor() {
+    // id реактивен: переход между редактируемыми рецептами переиспользует компонент.
+    effect(() => {
+      const id = this.id();
+
+      if (!id || id === this.loadedId) {
+        return;
+      }
+
+      this.loadedId = id;
+      void this.loadForEdit(id);
+    });
+  }
 
   protected get ingredients(): FormArray<FormGroup> {
     return this.form.controls.ingredients;
@@ -124,56 +158,124 @@ export class RecipeCreatePage {
   private async submit(): Promise<void> {
     try {
       const value = this.form.getRawValue();
+      const id = this.id();
 
-      const created = await this.submitting.run(() =>
-        this.recipesService.create({
-          title: value.title ?? '',
-          imageUrl: value.imageUrl ?? '',
-          timeMinutes: Number(value.timeMinutes ?? 0),
-          description: value.description ?? '',
-          servings: Number(value.servings ?? 0),
-          difficulty: (value.difficulty ?? 'Средняя') as Difficulty,
-          nutrition: {
-            kcal: Number(value.nutrition.kcal ?? 0),
-            protein: Number(value.nutrition.protein ?? 0),
-            fat: Number(value.nutrition.fat ?? 0),
-            carbs: Number(value.nutrition.carbs ?? 0),
-          },
-          ingredients: value.ingredients.map(row => ({
-            name: (row['name'] as string | null) ?? '',
-            amount: (row['amount'] as string | null) ?? '',
-          })),
-          seasonings: splitList(value.seasonings ?? ''),
-          steps: value.steps.map(row => ({
-            title: (row['title'] as string | null) ?? '',
-            text: (row['text'] as string | null) ?? '',
-          })),
-          tags: splitList(value.tags ?? ''),
-        }),
+      const params = {
+        title: value.title ?? '',
+        imageUrl: value.imageUrl ?? '',
+        timeMinutes: Number(value.timeMinutes ?? 0),
+        description: value.description ?? '',
+        servings: Number(value.servings ?? 0),
+        difficulty: (value.difficulty ?? 'Средняя') as Difficulty,
+        nutrition: {
+          kcal: Number(value.nutrition.kcal ?? 0),
+          protein: Number(value.nutrition.protein ?? 0),
+          fat: Number(value.nutrition.fat ?? 0),
+          carbs: Number(value.nutrition.carbs ?? 0),
+        },
+        ingredients: value.ingredients.map(row => ({
+          name: (row['name'] as string | null) ?? '',
+          amount: (row['amount'] as string | null) ?? '',
+        })),
+        seasonings: splitList(value.seasonings ?? ''),
+        steps: value.steps.map(row => ({
+          title: (row['title'] as string | null) ?? '',
+          text: (row['text'] as string | null) ?? '',
+        })),
+        tags: splitList(value.tags ?? ''),
+      };
+
+      const saved = await this.submitting.run(() =>
+        id ? this.recipesService.update(id, params) : this.recipesService.create(params),
       );
 
-      if (!created) {
+      if (!saved) {
         return;
       }
 
-      this.notifications.show('Рецепт добавлен', 'success');
-      await this.router.navigate(['/recipes', created.id]);
+      this.notifications.show(id ? 'Рецепт обновлён' : 'Рецепт добавлен', 'success');
+      await this.router.navigate(['/recipes', saved.id]);
     } catch (error) {
       this.notifications.show(toApiError(error).body.message, 'error');
     }
   }
 
-  private ingredientRow(): FormGroup {
+  /** Загружает рецепт и проверяет право на редактирование. */
+  private async loadForEdit(id: string): Promise<void> {
+    this.loading.set(true);
+
+    try {
+      const [recipe, me] = await Promise.all([
+        this.recipesService.get(id),
+        this.auth.loadMe(),
+      ]);
+
+      if (!me) {
+        await this.router.navigate(['/auth/login']);
+        return;
+      }
+
+      if (me.role !== 'admin' && me.id !== recipe.authorId) {
+        this.notifications.show('Можно редактировать только свои рецепты', 'error');
+        await this.router.navigate(['/recipes', id]);
+        return;
+      }
+
+      this.patchForm(recipe);
+    } catch (error) {
+      this.notifications.show(toApiError(error).body.message, 'error');
+      await this.router.navigate(['/recipes']);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private patchForm(recipe: Recipe): void {
+    this.form.patchValue({
+      title: recipe.title,
+      imageUrl: recipe.imageUrl,
+      timeMinutes: recipe.timeMinutes,
+      servings: recipe.servings,
+      difficulty: recipe.difficulty,
+      description: recipe.description,
+      nutrition: {
+        kcal: recipe.nutrition.kcal,
+        protein: recipe.nutrition.protein,
+        fat: recipe.nutrition.fat,
+        carbs: recipe.nutrition.carbs,
+      },
+      seasonings: recipe.seasonings.join(', '),
+      tags: recipe.tags.join(', '),
+    });
+
+    this.ingredients.clear();
+    for (const item of recipe.ingredients) {
+      this.ingredients.push(this.ingredientRow(item.name, item.amount));
+    }
+    if (this.ingredients.length === 0) {
+      this.ingredients.push(this.ingredientRow());
+    }
+
+    this.steps.clear();
+    for (const item of recipe.steps) {
+      this.steps.push(this.stepRow(item.title, item.text));
+    }
+    if (this.steps.length === 0) {
+      this.steps.push(this.stepRow());
+    }
+  }
+
+  private ingredientRow(name = '', amount = ''): FormGroup {
     return this.fb.group({
-      name: ['', [Validators.required, Validators.maxLength(100)]],
-      amount: ['', [Validators.required, Validators.maxLength(100)]],
+      name: [name, [Validators.required, Validators.maxLength(100)]],
+      amount: [amount, [Validators.required, Validators.maxLength(100)]],
     });
   }
 
-  private stepRow(): FormGroup {
+  private stepRow(title = '', text = ''): FormGroup {
     return this.fb.group({
-      title: ['', [Validators.required, Validators.maxLength(100)]],
-      text: ['', [Validators.required, Validators.maxLength(1000)]],
+      title: [title, [Validators.required, Validators.maxLength(100)]],
+      text: [text, [Validators.required, Validators.maxLength(1000)]],
     });
   }
 }

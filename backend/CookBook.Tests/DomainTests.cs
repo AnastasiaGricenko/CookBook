@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using CookBook.Api.Domain;
+using CookBook.Api.Domain.Entities;
 using CookBook.Api.Domain.ValueObjects;
 using CookBook.Api.Infrastructure.Options;
 using CookBook.Api.Infrastructure.Security;
@@ -131,7 +132,9 @@ public sealed class DomainTests
         var second = hasher.Hash("demo123");
 
         Assert.NotEqual(first, second);
-        Assert.Equal(3, first.Split('.').Length);
+        var parts = first.Split('$');
+        Assert.Equal(4, parts.Length);
+        Assert.Equal(Pbkdf2PasswordHasher.AlgorithmMarker, parts[0]);
     }
 
     [Fact]
@@ -151,10 +154,12 @@ public sealed class DomainTests
         var userId = Guid.NewGuid();
         var service = CreateTokenService();
 
-        var (token, expiresAt) = service.CreateAccessToken(userId);
+        var (token, expiresAt) = service.CreateAccessToken(userId, UserRoles.User, "demo");
 
         var jwt = new JsonWebTokenHandler().ReadJsonWebToken(token);
         Assert.Equal(userId.ToString(), jwt.Claims.Single(claim => claim.Type == "sub").Value);
+        Assert.Equal(UserRoles.User, jwt.Claims.Single(claim => claim.Type == "role").Value);
+        Assert.Equal("demo", jwt.Claims.Single(claim => claim.Type == "login").Value);
         Assert.Equal("CookBook.Api", jwt.Issuer);
         Assert.True(expiresAt > DateTime.UtcNow);
     }
