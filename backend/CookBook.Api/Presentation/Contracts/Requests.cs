@@ -1,13 +1,19 @@
 namespace CookBook.Api.Presentation.Contracts;
 
 /// <summary>Тело запроса входа. null-поля контроллер превращает в пустые строки.</summary>
-public sealed record LoginRequest(string? Email, string? Password);
+public sealed record LoginRequest(string? Login, string? Password);
 
-/// <summary>Тело запроса регистрации. null-поля контроллер превращает в пустые строки.</summary>
-public sealed record RegisterRequest(string? Name, string? Email, string? Password);
+/// <summary>
+/// Тело запроса регистрации. null-поля контроллер превращает в пустые строки.
+/// Поле role намеренно отсутствует: регистрация всегда создаёт обычного пользователя.
+/// </summary>
+public sealed record RegisterRequest(string? Name, string? Login, string? Email, string? Password);
 
-/// <summary>Тело запроса создания рецепта; автор берётся из сессии, а не из тела.</summary>
-public sealed record CreateRecipeRequest(
+/// <summary>Тело запроса блокировки/разблокировки пользователя.</summary>
+public sealed record SetBanRequest(bool? IsBanned);
+
+/// <summary>Тело запроса создания/редактирования рецепта; автор берётся из сессии.</summary>
+public sealed record SaveRecipeRequest(
     string? Title,
     string? ImageUrl,
     int? TimeMinutes,

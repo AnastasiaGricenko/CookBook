@@ -3,12 +3,13 @@
  *
  * Роль в архитектуре: страница-контейнер фичи auth. Владеет формой с
  * кросс-полевой валидацией совпадения паролей, вызывает AuthService и
- * сообщает результат. Успешная регистрация авторизует (автовход в мок-слое).
+ * сообщает результат. Успешная регистрация авторизует (автовход).
  *
  * Гарантии:
- *  - защита от двойного сабмита через контроллер submitting();
+ *  - поля как в примере преподавателя: ФИО, логин, email, пароль и повтор;
+ *  - роль на форме отсутствует: сервер всегда создаёт user;
  *  - пароли сверяются валидатором passwordsMatch на уровне группы;
- *  - после успеха — переход на домашний маршрут '/recipes'.
+ *  - после успеха — переход на домашний маршрут роли (ROLE_HOME).
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
@@ -20,6 +21,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ROLE_HOME } from '../../../../core/navigation/guards';
 import { AuthService } from '../../../../core/services/auth.service';
 import { toApiError } from '../../../../shared/api-error';
 import { submitting } from '../../../../shared/loading/submitting';
@@ -31,6 +33,9 @@ const passwordsMatch: ValidatorFn = (group: AbstractControl): ValidationErrors |
   const confirmPassword = group.get('confirmPassword')?.value;
   return password === confirmPassword ? null : { passwordsMatch: true };
 };
+
+/** Логин: только латиница, цифры, точка, дефис и подчёркивание. */
+const LOGIN_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 @Component({
   selector: 'app-register-page',
@@ -49,9 +54,18 @@ export class RegisterPage {
 
   protected readonly form = this.fb.group(
     {
-      name: ['', [Validators.required, Validators.minLength(2)]],
+      name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+      login: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(3),
+          Validators.maxLength(100),
+          Validators.pattern(LOGIN_PATTERN),
+        ],
+      ],
       email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required, Validators.minLength(6)]],
+      password: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(128)]],
       confirmPassword: ['', [Validators.required]],
     },
     { validators: passwordsMatch },
@@ -68,15 +82,16 @@ export class RegisterPage {
   private async submit(): Promise<void> {
     try {
       const value = this.form.getRawValue();
-      await this.submitting.run(() =>
+      const user = await this.submitting.run(() =>
         this.auth.register({
           name: value.name ?? '',
+          login: value.login ?? '',
           email: value.email ?? '',
           password: value.password ?? '',
         }),
       );
       this.notifications.show('Аккаунт создан. Добро пожаловать!', 'success');
-      await this.router.navigate(['/recipes']);
+      await this.router.navigate([user ? ROLE_HOME[user.role] : '/recipes']);
     } catch (error) {
       this.notifications.show(toApiError(error).body.message, 'error');
     }

@@ -17,12 +17,17 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasKey(u => u.Id);
 
         builder.Property(u => u.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(u => u.Login).HasColumnName("login").HasMaxLength(100).IsRequired();
         builder.Property(u => u.Email).HasColumnName("email").HasMaxLength(254).IsRequired();
         builder.Property(u => u.PasswordHash).HasColumnName("password_hash").HasMaxLength(256).IsRequired();
-        builder.Property(u => u.Name).HasColumnName("name").HasMaxLength(100).IsRequired();
+        builder.Property(u => u.FullName).HasColumnName("name").HasMaxLength(100).IsRequired();
+        builder.Property(u => u.Role).HasColumnName("role").HasMaxLength(20).IsRequired();
+        builder.Property(u => u.IsBanned).HasColumnName("is_banned").IsRequired();
         builder.Property(u => u.AvatarUrl).HasColumnName("avatar_url").HasMaxLength(500);
+        builder.Property(u => u.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        // UNIQUE-индекс по email уже есть в DDL — в модели объявляем только для целостности.
+        // UNIQUE-индексы уже есть в DDL — в модели объявляем только для целостности.
+        builder.HasIndex(u => u.Login).IsUnique();
         builder.HasIndex(u => u.Email).IsUnique();
     }
 }

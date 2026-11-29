@@ -18,6 +18,16 @@ public static class ValidationTexts
     /// <summary>Некорректный формат email.</summary>
     public const string EmailFormat = "Введите корректный email";
 
+    /// <summary>Логин слишком короткий.</summary>
+    public const string LoginMin = "Логин — не менее 3 символов";
+
+    /// <summary>Логин слишком длинный.</summary>
+    public const string LoginMax = "Логин — не более 100 символов";
+
+    /// <summary>Недопустимые символы в логине.</summary>
+    public const string LoginFormat =
+        "Логин может содержать только латинские буквы, цифры, точку, дефис и подчёркивание";
+
     /// <summary>Email слишком длинный.</summary>
     public const string EmailMax = "Email — не более 254 символов";
 
@@ -94,11 +104,29 @@ public static class Messages
     /// <summary>Требуется аутентификация (мок: AUTH_ERRORS.unauthorized).</summary>
     public const string Unauthorized = "Требуется вход";
 
-    /// <summary>Неверная пара email/пароль (мок: AUTH_ERRORS.invalidCredentials).</summary>
-    public const string WrongCredentials = "Неверный email или пароль";
+    /// <summary>Неверная пара логин/пароль.</summary>
+    public const string WrongCredentials = "Неверный логин или пароль";
 
-    /// <summary>Email уже занят (мок: AUTH_ERRORS.emailTaken).</summary>
-    public const string EmailTaken = "Этот email уже зарегистрирован";
+    /// <summary>Учётная запись заблокирована администратором.</summary>
+    public const string UserBanned = "Пользователь заблокирован";
+
+    /// <summary>Недостаточно прав для действия (роль не подходит).</summary>
+    public const string Forbidden = "Недостаточно прав";
+
+    /// <summary>Пользователь не найден (админ-панель).</summary>
+    public const string UserNotFound = "Пользователь не найден";
+
+    /// <summary>Администратор не может заблокировать самого себя.</summary>
+    public const string CannotBanSelf = "Нельзя заблокировать самого себя";
+
+    /// <summary>Обычный пользователь пытается изменить чужой рецепт.</summary>
+    public const string RecipeEditForbidden = "Можно редактировать только свои рецепты";
+
+    /// <summary>Логин уже занят.</summary>
+    public const string LoginTaken = "Пользователь с таким логином уже существует";
+
+    /// <summary>Email уже занят.</summary>
+    public const string EmailTaken = "Пользователь с таким email уже существует";
 
     /// <summary>Рецепт не найден (мок: RECIPE_ERRORS.notFound).</summary>
     public const string RecipeNotFound = "Рецепт не найден";

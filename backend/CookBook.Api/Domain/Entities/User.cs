@@ -7,17 +7,35 @@ namespace CookBook.Api.Domain.Entities;
 public sealed class User
 {
     /// <summary>Идентификатор пользователя.</summary>
-    public required Guid Id { get; init; }
+    public Guid Id { get; set; }
+
+    /// <summary>Логин (trim + нижний регистр), уникален без учёта регистра.</summary>
+    public string Login { get; set; } = string.Empty;
 
     /// <summary>Нормализованный email (trim + нижний регистр).</summary>
-    public required string Email { get; set; }
+    public string Email { get; set; } = string.Empty;
 
-    /// <summary>PBKDF2-хеш пароля в формате "iterations.salt.key" (base64).</summary>
-    public required string PasswordHash { get; set; }
+    /// <summary>PBKDF2-хеш пароля; открытый пароль нигде не сохраняется.</summary>
+    public string PasswordHash { get; set; } = string.Empty;
 
-    /// <summary>Отображаемое имя (trim).</summary>
-    public required string Name { get; set; }
+    /// <summary>ФИО / отображаемое имя (trim).</summary>
+    public string FullName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Роль: <see cref="UserRoles.User"/> либо <see cref="UserRoles.Admin"/>.
+    /// Регистрация всегда создаёт обычного пользователя; администратор — сид.
+    /// </summary>
+    public string Role { get; set; } = UserRoles.User;
+
+    /// <summary>
+    /// Признак блокировки. Заблокированный пользователь не может войти,
+    /// а уже выданный токен перестаёт приниматься на защищённых маршрутах.
+    /// </summary>
+    public bool IsBanned { get; set; }
 
     /// <summary>Аватар; null допустим.</summary>
     public string? AvatarUrl { get; set; }
+
+    /// <summary>Момент создания (UTC).</summary>
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

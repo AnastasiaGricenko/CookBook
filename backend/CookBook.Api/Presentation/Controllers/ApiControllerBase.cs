@@ -31,6 +31,11 @@ public abstract class ApiControllerBase : ControllerBase
         }
     }
 
+    /// <summary>Роль текущего пользователя из claims токена.</summary>
+    protected string CurrentUserRole =>
+        User.FindFirstValue("role")
+        ?? throw new UnauthorizedException(Messages.Unauthorized);
+
     /// <summary>Пустое тело запроса → 400 «Данные заполнены неверно».</summary>
     protected static T Body<T>(T? body) where T : class =>
         body ?? throw DomainValidationException.InvalidForm(new Dictionary<string, string[]>());

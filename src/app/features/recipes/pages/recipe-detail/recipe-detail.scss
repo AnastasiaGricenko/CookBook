@@ -18,8 +18,16 @@
   object-fit: cover;
 }
 
+.recipe-detail__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
 .recipe-detail__title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 30px;
 }
 

@@ -116,18 +116,43 @@ public sealed class RepositoryTests
     {
         var repository = CreateUserRepository();
         var email = $"test-{Guid.NewGuid():N}@example.com";
+        var login = $"test-{Guid.NewGuid():N}"[..20];
 
         await repository.AddAsync(new User
         {
             Id = Guid.NewGuid(),
+            Login = login,
             Email = email,
             PasswordHash = "hash",
-            Name = "Мария",
+            FullName = "Мария",
+            Role = UserRoles.User,
             AvatarUrl = null,
         }, Ct);
 
         Assert.NotNull(await repository.FindByEmailAsync(email, Ct));
         Assert.Null(await repository.FindByEmailAsync(email.ToUpperInvariant(), Ct));
+    }
+
+    [Fact]
+    public async Task UserRepository_FindByLogin_IsCaseSensitiveToNormalizedValue()
+    {
+        var repository = CreateUserRepository();
+        var login = $"login-{Guid.NewGuid():N}"[..20];
+
+        await repository.AddAsync(new User
+        {
+            Id = Guid.NewGuid(),
+            Login = login,
+            Email = $"{login}@example.com",
+            PasswordHash = "hash",
+            FullName = "Мария",
+            Role = UserRoles.User,
+            AvatarUrl = null,
+        }, Ct);
+
+        Assert.NotNull(await repository.FindByLoginAsync(login, Ct));
+        Assert.Null(await repository.FindByLoginAsync(login.ToUpperInvariant(), Ct));
+        Assert.True(await repository.ExistsByLoginAsync(login, Ct));
     }
 
     private static NpgsqlDataSource CreateDataSource() =>
@@ -144,9 +169,11 @@ public sealed class RepositoryTests
     private static User NewUser() => new()
     {
         Id = Guid.NewGuid(),
+        Login = $"test-{Guid.NewGuid():N}"[..20],
         Email = $"test-{Guid.NewGuid():N}@example.com",
         PasswordHash = "hash",
-        Name = "Тестовый Пользователь",
+        FullName = "Тестовый Пользователь",
+        Role = UserRoles.User,
         AvatarUrl = null,
     };
 

@@ -14,7 +14,19 @@ public static class DtoMapper
 {
     /// <summary>Пользователь → UserDto (MeDto клиента).</summary>
     public static UserDto ToDto(User user) =>
-        new(user.Id, user.Email, user.Name, user.AvatarUrl);
+        new(user.Id, user.Login, user.FullName, user.Email, user.Role, user.AvatarUrl);
+
+    /// <summary>Пользователь → AdminUserDto (админ-панель).</summary>
+    public static AdminUserDto ToAdminDto(User user) =>
+        new(
+            user.Id,
+            user.Login,
+            user.FullName,
+            user.Email,
+            user.Role,
+            user.IsBanned,
+            user.AvatarUrl,
+            user.CreatedAt);
 
     /// <summary>Доменная карточка → DTO каталога.</summary>
     public static RecipeCardDto ToDto(RecipeCard card) =>

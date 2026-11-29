@@ -9,6 +9,7 @@
  * Карта URL:
  *  - '/'                     → homeGuard → '/recipes' (канонизация);
  *  - '/recipes'              → AppShell + список/создание/карточка (ленивый чанк);
+ *  - '/admin'                → AppShell + админ-панель (adminGuard, ленивый чанк);
  *  - '/auth' + '/auth/login' | '/auth/register' → GuestShell + формы (guestGuard,
  *    ленивый чанк);
  *  - '**'                    → homeGuard (фолбэк на домашний маршрут роли).
@@ -23,7 +24,7 @@
 import { Routes } from '@angular/router';
 import { AppShell } from '../../layout/app-shell/app-shell';
 import { GuestShell } from '../../layout/guest-shell/guest-shell';
-import { guestGuard, homeGuard } from '../navigation/guards';
+import { adminGuard, guestGuard, homeGuard } from '../navigation/guards';
 
 export const routes: Routes = [
   // '/' канонизируется на домашний маршрут роли (у гостя и пользователя — '/recipes').
@@ -34,6 +35,14 @@ export const routes: Routes = [
     component: AppShell,
     loadChildren: () =>
       import('../../features/recipes/recipes.routes').then(m => m.RECIPES_ROUTES),
+  },
+  // Админ-панель: та же оболочка, но маршрут закрыт ролью admin.
+  {
+    path: 'admin',
+    component: AppShell,
+    canActivate: [adminGuard],
+    loadChildren: () =>
+      import('../../features/admin/admin.routes').then(m => m.ADMIN_ROUTES),
   },
   // Оболочка auth: гостевая рамка (закрыта для авторизованных); фича — ленивый чанк.
   {

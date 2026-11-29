@@ -2,26 +2,61 @@
 
 Каталог рецептов «КулиBook»: Angular 20 на фронтенде и ASP.NET Core на бэкенде.
 Список рецептов с поиском и пагинацией, карточка рецепта с похожими рецептами,
-создание собственного рецепта, вход и регистрация.
+создание и редактирование собственного рецепта, вход и регистрация, а также
+админ-панель с модерацией пользователей и редактированием любых рецептов.
 
 - **Фронтенд** (`src/`) — standalone-компоненты, signals, TypeScript `strict`,
   SCSS и собственные дизайн-токены (`src/styles/`), тёмная тема.
 - **Бэкенд** (`backend/`) — слоистая архитектура в стиле DDD
   (`Domain → Presentation ← Infrastructure`), REST API `/api/v1`, JWT (HS256)
-  в httpOnly-cookie, in-memory заглушка вместо БД, xUnit-тесты.
+  в httpOnly-cookie, PostgreSQL (EF Core для пользователей, сырой SQL для
+  рецептов), xUnit-тесты.
 
 ## Технологии
 
 - Angular 20, `HttpClient` + RxJS (Observable → Promise на границе сервисов);
 - TypeScript 5.9 в режиме `strict`, signals, OnPush;
 - ASP.NET Core (.NET 10), контроллеры, `ActionResult<T>`, Swagger в Development;
-- аутентификация: JWT в httpOnly-cookie `access_token` (`SameSite=Strict`);
-- пароли: PBKDF2-SHA256 (210 000 итераций, случайная соль);
-- хранилище: in-memory заглушка (без EF Core и без СУБД).
+- аутентификация: JWT в httpOnly-cookie `access_token` (`SameSite=Strict`),
+  роль (`user` / `admin`) хранится в токене;
+- пароли: PBKDF2-SHA256 (210 000 итераций, случайная соль), в БД только хеш;
+- хранилище: PostgreSQL; `users` — через EF Core, `recipes` — через параметризованный SQL.
 
-## Быстрый старт (два терминала)
+## Роли
 
-### 1. Бэкенд
+- `user` — обычный пользователь: создаёт рецепты и редактирует **только свои**;
+  админ-панель ему недоступна (маршрут закрыт guard'ом, API отвечает **403**);
+- `admin` — администратор: видит админ-панель, блокирует/разблокирует
+  пользователей и редактирует **любой** рецепт каталога.
+
+Регистрация через API **всегда создаёт `user`**. Поле `role` в теле запроса
+отсутствует и игнорируется, если его прислать, — повысить привилегии через
+регистрацию нельзя. Пользователь `admin` создаётся только сидом.
+
+Заблокированный пользователь (`is_banned`) не может войти (403), а уже выданный
+ему JWT перестаёт приниматься на защищённых маршрутах — проверка флага идёт на
+каждом запросе. Администратор не может заблокировать самого себя.
+
+## Быстрый старт
+
+### 1. База данных (PostgreSQL 14+)
+
+Создайте пустую БД (например, `cookbookyammy`) и выполните скрипт
+`backend/docs/db/kulibook_init.sql`:
+
+```bash
+psql -U postgres -d cookbookyammy -f backend/docs/db/kulibook_init.sql
+```
+
+Или в pgAdmin: выбрать БД → Query Tool → открыть файл → F5. Скрипт пересоздаёт
+схему и засеивает демо-данные: двух пользователей и восемь рецептов.
+
+Строка подключения задаётся в `ConnectionStrings:Default`
+(`backend/CookBook.Api/appsettings.json`), переопределяется через
+`appsettings.Development.json`, user-secrets или переменную окружения
+`ConnectionStrings__Default`.
+
+### 2. Бэкенд
 
 ```bash
 cd backend/CookBook.Api
@@ -33,14 +68,16 @@ dotnet run
 
 - API: <http://localhost:8080/api/v1>
 - Swagger UI: <http://localhost:8080/swagger>
-- Демо-учётка: **demo@kulibook.ru / demo123** (Мария Козлова, создаётся сидом).
+- Демо-учётки (создаются сидом):
+  - **demo / demo123** — роль `user` (Мария Козлова);
+  - **admin / admin123** — роль `admin` (Иван Зорин).
 
 `Auth:JwtKey` — секрет: минимум 32 символа. В `backend/CookBook.Api/appsettings.json`
 он пуст, реальное значение живёт только в `appsettings.Development.json`
 (gitignored) или в переменной окружения `Auth__JwtKey`. Без ключа приложение
 падает на старте с понятным сообщением (`ValidateOnStart`).
 
-### 2. Фронтенд
+### 3. Фронтенд
 
 ```bash
 npm install
@@ -58,10 +95,27 @@ httpOnly-cookie сессии ходит с каждым запросом.
 dotnet test backend/CookBook.sln
 ```
 
-Покрыто: доменные объекты-значения и тексты ошибок, PBKDF2 и JWT, полный CRUD
-in-memory репозитория, создание рецепта и его место в каталоге,
-интеграционные сценарии API через `WebApplicationFactory`, контракт ошибок и
-отсутствие `passwordHash` в ответах.
+Тестам нужна реальная PostgreSQL-база. По умолчанию используется
+`Database=kulibook;Username=postgres;Password=postgres`; если локальные
+параметры другие, передайте строку подключения через `KULIBOOK_PG`:
+
+```powershell
+# PowerShell
+$env:KULIBOOK_PG="Host=localhost;Port=5432;Database=cookbookyammy;Username=postgres;Password=datastacy"
+dotnet test backend/CookBook.sln
+```
+
+```bash
+# bash
+KULIBOOK_PG="Host=localhost;Port=5432;Database=cookbookyammy;Username=postgres;Password=datastacy" \
+  dotnet test backend/CookBook.sln
+```
+
+Покрыто: доменные объекты-значения и тексты ошибок, PBKDF2 и JWT, регистрация и
+вход по логину, роли, блокировка пользователей и её влияние на вход и выданный
+токен, полный CRUD репозитория, создание и редактирование рецепта с проверкой
+владельца/администратора, интеграционные сценарии API через
+`WebApplicationFactory`, контракт ошибок и отсутствие `passwordHash` в ответах.
 
 ## API
 
@@ -74,14 +128,42 @@ in-memory репозитория, создание рецепта и его ме
 | `GET /api/v1/recipes?query=&page=&pageSize=` | анонимно | 200 + `PagedResult<RecipeCardDto>` |
 | `GET /api/v1/recipes/{id}` | анонимно | 200 + `RecipeDto` |
 | `GET /api/v1/recipes/{id}/similar` | анонимно | 200 + `RecipeCardDto[]` (≤ 4) |
-| `POST /api/v1/recipes` | cookie | 201 + `RecipeDto` (автор — из сессии) |
+| `POST /api/v1/recipes` | cookie, `user` или `admin` | 201 + `RecipeDto` (автор — из сессии) |
+| `PUT /api/v1/recipes/{id}` | cookie, автор или `admin` | 200 + `RecipeDto` (чужой рецепт у `user` → 403) |
+| `GET /api/v1/admin/users` | cookie, `admin` | 200 + `AdminUserDto[]` |
+| `PATCH /api/v1/admin/users/{id}/ban` | cookie, `admin` | 200 + `AdminUserDto` (тело `{ "isBanned": true }`) |
 | `GET /api/v1/health` | анонимно | 200 + `{ status: "ok" }` |
+
+### Регистрация и вход
+
+```jsonc
+// POST /api/v1/auth/register
+// name — ФИО, 2..100 символов; role не передаётся
+{ "name": "Иван Иванов", "login": "ivan", "email": "ivan@example.com", "password": "secret123" }
+
+// POST /api/v1/auth/login
+{ "login": "ivan", "password": "secret123" }
+```
+
+- `login` — 3..100 символов, латиница, цифры, `.`, `-`, `_`; хранится и
+  сравнивается без учёта регистра;
+- `password` — 6..128 символов; в БД попадает только PBKDF2-хеш;
+- занятый логин или email при регистрации → **409**;
+- неверная пара логин/пароль → **401** (без подсказки, существует ли логин);
+- заблокированный пользователь → **403** «Пользователь заблокирован» (и при
+  входе, и на защищённых маршрутах с ранее выданным токеном).
+
+`UserDto`: `{ id, login, fullName, email, role, avatarUrl }`; `passwordHash`
+не возвращается никогда. `AdminUserDto` (только админ-панель) добавляет
+`isBanned` и `createdAt`.
 
 Каталог и похожие рецепты отдаются от новых к старым: только что созданный
 рецепт оказывается первым на главной странице.
 
 Единый формат отказа: `{ "message": "…", "errors": { "поле": "текст" } }`
-(`errors` — только у 400 валидации формы). Коды: 400/401/404/500.
+(`errors` — только у 400 валидации формы). Коды: 400/401/403/404/409/500.
+**403** — недостаточно прав: роль не подходит, пользователь заблокирован или
+обычный пользователь пытается изменить чужой рецепт.
 
 ## Архитектура фронтенда
 
@@ -89,20 +171,21 @@ in-memory репозитория, создание рецепта и его ме
 core/
   config/      app.config.ts, app.routes.ts, api-base-url.ts
   http/        api-prefix.interceptor.ts, api-error.interceptor.ts
-  navigation/  guards.ts                       (асинхронные authGuard, guestGuard, homeGuard)
-  services/    auth.service.ts, recipe.service.ts
+  navigation/  guards.ts                       (асинхронные authGuard, adminGuard, guestGuard, homeGuard)
+  services/    auth.service.ts, recipe.service.ts, admin.service.ts
 shared/        models.ts, api-error.ts, loading/, notifications/, components/, pipes/
 layout/        app-root/, app-shell/, guest-shell/
-features/      auth/ (login, register), recipes/ (список, создание, карточка, компоненты)
+features/      auth/ (login, register), recipes/ (список, создание/редактирование, карточка, компоненты),
+               admin/ (админ-панель)
 ```
 
 Слои и зависимости: `features → core/services + shared`; `layout → core + shared`;
 `core/services → HttpClient`; `core/http → shared/models + core/services`.
-Все запросы к API — через `HttpClient` с явным методом (`get`/`post`) и
-продолжением в `.pipe()`; публичные сигнатуры сервисов остаются `Promise`.
+Все запросы к API — через `HttpClient` с явным методом (`get`/`post`/`put`/`patch`)
+и продолжением в `.pipe()`; публичные сигнатуры сервисов остаются `Promise`.
 
-Маршруты фич подключаются лениво (`loadChildren` + `loadComponent`): каждая из
-пяти страниц грузится отдельным чанком при первой навигации на свой маршрут.
+Маршруты фич подключаются лениво (`loadChildren` + `loadComponent`): каждая
+страница грузится отдельным чанком при первой навигации на свой маршрут.
 
 `loadMe()` мемоизирует `GET /auth/me`: guard'ы и оболочка переиспользуют один
 запрос, а после входа/выхода кэш сбрасывается.
@@ -113,11 +196,12 @@ features/      auth/ (login, register), recipes/ (список, создание
 backend/
   CookBook.sln
   CookBook.Api/
-    Program.cs                 # Composition Root: Add* → Build → Seed → middleware
+    Program.cs                 # Composition Root: Add* → Build → middleware
     Domain/                    # сущности, VO, enum, интерфейсы репозиториев и сервисов
-    Infrastructure/            # InMemory хранилище, PBKDF2, JWT, Options, сид
+    Infrastructure/            # EF Core + SQL (PostgreSQL), PBKDF2, JWT, Options
     Presentation/              # контроллеры, DTO, маппер, middleware
   CookBook.Tests/              # xUnit: домен, репозитории, API, контракт ошибок
+  docs/db/kulibook_init.sql    # схема (3НФ) и демо-данные
 ```
 
 Правила слоёв: домен не знает ни про HTTP, ни про хранилище; репозитории
@@ -132,9 +216,11 @@ backend/
 
 | URL | Экран |
 | --- | --- |
-| `/` | редирект на `/recipes` |
+| `/` | редирект на домашний маршрут роли (`user` → `/recipes`, `admin` → `/admin`) |
 | `/recipes` | каталог рецептов (публично) |
 | `/recipes/new` | создание рецепта (только для авторизованных; гость → `/auth/register`) |
-| `/recipes/:id` | карточка рецепта (публично) |
+| `/recipes/:id` | карточка рецепта (публично); кнопка «Редактировать» — автору и админу |
+| `/recipes/:id/edit` | редактирование рецепта (автор или `admin`; иначе возврат на карточку) |
+| `/admin` | админ-панель (только `admin`; `user` → `/recipes`, гость → `/auth/login`) |
 | `/auth/login` | вход (только для гостя) |
 | `/auth/register` | регистрация (только для гостя) |

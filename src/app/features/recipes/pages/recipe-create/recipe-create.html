@@ -1,12 +1,25 @@
 <section class="recipe-create">
   <div class="recipe-create__head">
     <div>
-      <h1 class="recipe-create__title">Новый рецепт</h1>
-      <p class="recipe-create__hint">Рецепт появится в каталоге от вашего имени</p>
+      <h1 class="recipe-create__title">
+        {{ isEdit() ? 'Редактировать рецепт' : 'Новый рецепт' }}
+      </h1>
+      <p class="recipe-create__hint">
+        {{
+          isEdit()
+            ? 'Изменения увидят все посетители каталога'
+            : 'Рецепт появится в каталоге от вашего имени'
+        }}
+      </p>
     </div>
-    <a class="recipe-create__back" routerLink="/recipes">← К рецептам</a>
+    <a class="recipe-create__back" [routerLink]="isEdit() ? ['/recipes', id()] : ['/recipes']">
+      ← К рецептам
+    </a>
   </div>
 
+  @if (loading()) {
+    <p class="recipe-create__hint">Загрузка рецепта…</p>
+  } @else {
   <form class="recipe-create__form" [formGroup]="form" (ngSubmit)="onSubmit()">
     <div class="recipe-create__card">
       <label class="form-field">
@@ -218,9 +231,18 @@
 
     <div class="recipe-create__actions">
       <button class="btn btn--primary" type="submit" [disabled]="submitting.active()">
-        {{ submitting.active() ? 'Сохранение…' : 'Сохранить рецепт' }}
+        {{
+          submitting.active()
+            ? 'Сохранение…'
+            : isEdit()
+              ? 'Сохранить изменения'
+              : 'Сохранить рецепт'
+        }}
       </button>
-      <a class="recipe-create__cancel" routerLink="/recipes">Отмена</a>
+      <a class="recipe-create__cancel" [routerLink]="isEdit() ? ['/recipes', id()] : ['/recipes']">
+        Отмена
+      </a>
     </div>
   </form>
+  }
 </section>

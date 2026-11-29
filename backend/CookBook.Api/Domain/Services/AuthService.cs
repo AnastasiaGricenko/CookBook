@@ -8,7 +8,8 @@ namespace CookBook.Api.Domain.Services;
 
 /// <summary>
 /// Аутентификация и регистрация. Содержательная логика (нормализация, проверка
-/// пароля, занятость email, выдача токена) сосредоточена здесь, а не в контроллере.
+/// пароля, занятость логина/email, выдача токена) сосредоточена здесь, а не в
+/// контроллере. Регистрация всегда создаёт роль user; admin — только сид.
 /// </summary>
 public sealed class AuthService(
     IUserRepository users,
@@ -21,15 +22,25 @@ public sealed class AuthService(
     /// <inheritdoc />
     public async Task<AuthResult> LoginAsync(LoginCommand command, CancellationToken ct)
     {
-        var email = Email.Create(command.Email);
-        var user = await users.FindByEmailAsync(email.Value, ct);
+        // Логин нормализуется так же, как при регистрации. Битый логин не
+        // раскрывает, существует ли пользователь: ответ всегда 401.
+        var login = (command.Login ?? string.Empty).Trim().ToLowerInvariant();
+        var user = login.Length == 0
+            ? null
+            : await users.FindByLoginAsync(login, ct);
 
-        if (user is null || !passwordHasher.Verify(command.Password, user.PasswordHash))
+        if (user is null || !passwordHasher.Verify(command.Password ?? string.Empty, user.PasswordHash))
         {
             throw new UnauthorizedException(Messages.WrongCredentials);
         }
 
-        var (token, _) = tokenService.CreateAccessToken(user.Id);
+        // Заблокированный пользователь не получает новый токен даже с верным паролем.
+        if (user.IsBanned)
+        {
+            throw new ForbiddenException(Messages.UserBanned);
+        }
+
+        var (token, _) = tokenService.CreateAccessToken(user.Id, user.Role, user.Login);
         return new AuthResult(user, token);
     }
 
@@ -39,11 +50,21 @@ public sealed class AuthService(
         var errors = new Dictionary<string, string[]>();
 
         PersonName? name = null;
+        Login? login = null;
         Email? email = null;
 
         try
         {
             name = PersonName.Create(command.Name);
+        }
+        catch (DomainValidationException exception)
+        {
+            Merge(errors, exception.Errors);
+        }
+
+        try
+        {
+            login = Login.Create(command.Login);
         }
         catch (DomainValidationException exception)
         {
@@ -78,24 +99,34 @@ public sealed class AuthService(
             throw DomainValidationException.InvalidForm(errors);
         }
 
+        // Порядок конфликтов как у преподавателя: сначала логин, потом email.
+        if (await users.ExistsByLoginAsync(login!.Value, ct))
+        {
+            throw new ConflictException(Messages.LoginTaken);
+        }
+
         if (await users.ExistsByEmailAsync(email!.Value, ct))
         {
-            // Контракт мока: занятый email — 400 с этим текстом (не 409).
-            throw new DomainValidationException(Messages.EmailTaken);
+            throw new ConflictException(Messages.EmailTaken);
         }
 
         var user = new User
         {
             Id = Guid.NewGuid(),
+            Login = login.Value,
             Email = email.Value,
             PasswordHash = passwordHasher.Hash(password),
-            Name = name!.Value,
+            FullName = name!.Value,
+            // Регистрация через API всегда создаёт обычного пользователя: роль
+            // из тела запроса игнорируется (анти-повышение привилегий).
+            Role = UserRoles.User,
             AvatarUrl = null,
+            CreatedAt = DateTimeOffset.UtcNow,
         };
 
         await users.AddAsync(user, ct);
 
-        var (token, _) = tokenService.CreateAccessToken(user.Id);
+        var (token, _) = tokenService.CreateAccessToken(user.Id, user.Role, user.Login);
         return new AuthResult(user, token);
     }
 

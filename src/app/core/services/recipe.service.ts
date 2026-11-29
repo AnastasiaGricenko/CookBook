@@ -24,6 +24,8 @@ import {
 export interface RecipeListParams {
   query: string;
   page: number;
+  /** Размер страницы; по умолчанию — RECIPES_PAGE_SIZE (максимум сервера 50). */
+  pageSize?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -34,7 +36,7 @@ export class RecipeService {
     const httpParams = new HttpParams()
       .set('query', params.query)
       .set('page', params.page)
-      .set('pageSize', RECIPES_PAGE_SIZE);
+      .set('pageSize', params.pageSize ?? RECIPES_PAGE_SIZE);
 
     return firstValueFrom(
       this.http.get<PagedResult<RecipeCard>>('recipes', { params: httpParams }).pipe(
@@ -58,15 +60,25 @@ export class RecipeService {
   /** Создаёт рецепт от имени текущего пользователя (требует cookie сессии). */
   create(params: CreateRecipeParams): Promise<Recipe> {
     return firstValueFrom(
-      this.http.post<Recipe>('recipes', params).pipe(
-        map(recipe => ({
-          ...recipe,
-          ingredients: recipe.ingredients ?? [],
-          seasonings: recipe.seasonings ?? [],
-          steps: recipe.steps ?? [],
-          tags: recipe.tags ?? [],
-        })),
-      ),
+      this.http.post<Recipe>('recipes', params).pipe(map(normalizeRecipe)),
     );
   }
+
+  /** Редактирует рецепт: автор — свой, администратор — любой. */
+  update(id: string, params: CreateRecipeParams): Promise<Recipe> {
+    return firstValueFrom(
+      this.http.put<Recipe>(`recipes/${id}`, params).pipe(map(normalizeRecipe)),
+    );
+  }
+}
+
+/** Защищает UI от отсутствующих коллекций в ответе. */
+function normalizeRecipe(recipe: Recipe): Recipe {
+  return {
+    ...recipe,
+    ingredients: recipe.ingredients ?? [],
+    seasonings: recipe.seasonings ?? [],
+    steps: recipe.steps ?? [],
+    tags: recipe.tags ?? [],
+  };
 }

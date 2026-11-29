@@ -6,13 +6,14 @@
  * логики: ошибки приходят как ApiError и превращаются в уведомления.
  *
  * Гарантии:
+ *  - вход по логину и паролю (как в примере преподавателя);
  *  - защита от двойного сабмита через контроллер submitting();
- *  - после успеха — переход на домашний маршрут '/recipes';
- *  - кнопка Google — заглушка (мок), сообщает об этом уведомлением.
+ *  - после успеха — переход на домашний маршрут роли (ROLE_HOME).
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ROLE_HOME } from '../../../../core/navigation/guards';
 import { AuthService } from '../../../../core/services/auth.service';
 import { toApiError } from '../../../../shared/api-error';
 import { submitting } from '../../../../shared/loading/submitting';
@@ -34,7 +35,7 @@ export class LoginPage {
   protected readonly submitting = submitting();
 
   protected readonly form = this.fb.group({
-    email: ['', [Validators.required, Validators.email]],
+    login: ['', [Validators.required, Validators.minLength(3)]],
     password: ['', [Validators.required, Validators.minLength(6)]],
   });
 
@@ -53,11 +54,11 @@ export class LoginPage {
   private async submit(): Promise<void> {
     try {
       const value = this.form.getRawValue();
-      await this.submitting.run(() =>
-        this.auth.login({ email: value.email ?? '', password: value.password ?? '' }),
+      const user = await this.submitting.run(() =>
+        this.auth.login({ login: value.login ?? '', password: value.password ?? '' }),
       );
       this.notifications.show('Вы вошли в аккаунт', 'success');
-      await this.router.navigate(['/recipes']);
+      await this.router.navigate([user ? ROLE_HOME[user.role] : '/recipes']);
     } catch (error) {
       this.notifications.show(toApiError(error).body.message, 'error');
     }

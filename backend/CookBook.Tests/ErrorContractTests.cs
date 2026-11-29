@@ -48,6 +48,7 @@ public sealed class ErrorContractTests(CookBookFactory factory) : IClassFixture<
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             name = "А",
+            login = "!",
             email = "bad",
             password = "123",
         });
@@ -85,7 +86,7 @@ public sealed class ErrorContractTests(CookBookFactory factory) : IClassFixture<
             await authorized.GetAsync("/api/v1/auth/me"),
             await guest.PostAsJsonAsync("/api/v1/auth/login", new
             {
-                email = TestHttp.DemoEmail,
+                login = TestHttp.DemoLogin,
                 password = TestHttp.DemoPassword,
             }),
         };

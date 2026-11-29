@@ -6,7 +6,7 @@ using CookBook.Api.Domain.ValueObjects;
 namespace CookBook.Api.Domain.Services;
 
 /// <summary>
-/// Каталог рецептов: поиск, пагинация и создание новых рецептов.
+/// Каталог рецептов: поиск, пагинация, создание и редактирование.
 /// Сервис не знает о HTTP и о конкретном хранилище — только интерфейсы домена.
 /// </summary>
 public sealed class RecipeService(
@@ -82,9 +82,94 @@ public sealed class RecipeService(
 
     /// <inheritdoc />
     public async Task<Recipe> CreateAsync(
-        CreateRecipeCommand command,
+        SaveRecipeCommand command,
         Guid authorId,
         CancellationToken ct)
+    {
+        var author = await users.FindByIdAsync(authorId, ct)
+            ?? throw new UnauthorizedException(Messages.Unauthorized);
+
+        var draft = BuildDraft(command);
+
+        var recipe = new Recipe
+        {
+            Id = Guid.NewGuid(),
+            Title = draft.Title,
+            ImageUrl = draft.ImageUrl,
+            TimeMinutes = draft.TimeMinutes,
+            Description = draft.Description,
+            AuthorId = author.Id,
+            AuthorName = author.FullName,
+            // У зарегистрированных через форму аватара нет — подставляем детерминированный.
+            AuthorAvatar = author.AvatarUrl ?? $"https://i.pravatar.cc/150?u={author.Id}",
+            Servings = draft.Servings,
+            Difficulty = draft.Difficulty,
+            Nutrition = draft.Nutrition,
+            Ingredients = draft.Ingredients,
+            Seasonings = draft.Seasonings,
+            Steps = draft.Steps,
+            Tags = draft.Tags,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        return await recipes.AddAsync(recipe, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<Recipe> UpdateAsync(
+        Guid id,
+        SaveRecipeCommand command,
+        Guid actorId,
+        string actorRole,
+        CancellationToken ct)
+    {
+        var recipe = await recipes.FindByIdAsync(id, ct)
+            ?? throw new NotFoundException(Messages.RecipeNotFound);
+
+        // Автор рецепта и администратор могут редактировать; остальным — 403.
+        if (!string.Equals(actorRole, UserRoles.Admin, StringComparison.Ordinal)
+            && recipe.AuthorId != actorId)
+        {
+            throw new ForbiddenException(Messages.RecipeEditForbidden);
+        }
+
+        var draft = BuildDraft(command);
+
+        // Автор, его данные и дата создания не меняются при редактировании.
+        recipe.Title = draft.Title;
+        recipe.ImageUrl = draft.ImageUrl;
+        recipe.TimeMinutes = draft.TimeMinutes;
+        recipe.Description = draft.Description;
+        recipe.Servings = draft.Servings;
+        recipe.Difficulty = draft.Difficulty;
+        recipe.Nutrition = draft.Nutrition;
+        recipe.Ingredients = draft.Ingredients;
+        recipe.Seasonings = draft.Seasonings;
+        recipe.Steps = draft.Steps;
+        recipe.Tags = draft.Tags;
+
+        return await recipes.UpdateAsync(recipe, ct);
+    }
+
+    /// <summary>Проверяет границы пагинации; размер страницы — не более 50.</summary>
+    private static void ValidatePagination(int page, int pageSize)
+    {
+        if (page < 1 || pageSize < 1 || pageSize > MaxPageSize)
+        {
+            throw new DomainValidationException(ValidationTexts.InvalidPagination);
+        }
+    }
+
+    private static RecipeCard ToCard(Recipe recipe) => new(
+        recipe.Id,
+        recipe.Title.Value,
+        recipe.ImageUrl,
+        recipe.TimeMinutes,
+        recipe.Nutrition.Kcal,
+        recipe.AuthorName);
+
+    /// <summary>Валидирует вход и собирает готовые поля рецепта для записи.</summary>
+    private static RecipeDraft BuildDraft(SaveRecipeCommand command)
     {
         var errors = new Dictionary<string, string[]>();
 
@@ -141,7 +226,7 @@ public sealed class RecipeService(
         var imageUrl = (command.ImageUrl ?? string.Empty).Trim();
         if (imageUrl.Length == 0)
         {
-            imageUrl = CreateRecipeCommand.DefaultImageUrl;
+            imageUrl = SaveRecipeCommand.DefaultImageUrl;
         }
         else if (imageUrl.Length > MaxImageUrlLength)
         {
@@ -160,49 +245,19 @@ public sealed class RecipeService(
             throw DomainValidationException.InvalidForm(errors);
         }
 
-        var author = await users.FindByIdAsync(authorId, ct)
-            ?? throw new UnauthorizedException(Messages.Unauthorized);
-
-        var recipe = new Recipe
-        {
-            Id = Guid.NewGuid(),
-            Title = title!,
-            ImageUrl = imageUrl,
-            TimeMinutes = command.TimeMinutes,
-            Description = description,
-            AuthorId = author.Id,
-            AuthorName = author.Name,
-            // У зарегистрированных через форму аватара нет — подставляем детерминированный.
-            AuthorAvatar = author.AvatarUrl ?? $"https://i.pravatar.cc/150?u={author.Id}",
-            Servings = command.Servings,
-            Difficulty = difficulty,
-            Nutrition = nutrition!,
-            Ingredients = ingredients!,
-            Seasonings = seasonings,
-            Steps = steps!,
-            Tags = tags,
-            CreatedAt = DateTimeOffset.UtcNow,
-        };
-
-        return await recipes.AddAsync(recipe, ct);
+        return new RecipeDraft(
+            title!,
+            imageUrl,
+            command.TimeMinutes,
+            description,
+            command.Servings,
+            difficulty,
+            nutrition!,
+            ingredients!,
+            seasonings,
+            steps!,
+            tags);
     }
-
-    /// <summary>Проверяет границы пагинации; размер страницы — не более 50.</summary>
-    private static void ValidatePagination(int page, int pageSize)
-    {
-        if (page < 1 || pageSize < 1 || pageSize > MaxPageSize)
-        {
-            throw new DomainValidationException(ValidationTexts.InvalidPagination);
-        }
-    }
-
-    private static RecipeCard ToCard(Recipe recipe) => new(
-        recipe.Id,
-        recipe.Title.Value,
-        recipe.ImageUrl,
-        recipe.TimeMinutes,
-        recipe.Nutrition.Kcal,
-        recipe.AuthorName);
 
     /// <summary>Нормализует ингредиенты: обязательны минимум один и оба поля.</summary>
     private static List<RecipeIngredient>? NormalizeIngredients(
@@ -313,4 +368,18 @@ public sealed class RecipeService(
             target[field] = messages;
         }
     }
+
+    /// <summary>Провалидированные поля рецепта, общие для создания и редактирования.</summary>
+    private sealed record RecipeDraft(
+        RecipeTitle Title,
+        string ImageUrl,
+        int TimeMinutes,
+        string Description,
+        int Servings,
+        Difficulty Difficulty,
+        NutritionFacts Nutrition,
+        List<RecipeIngredient> Ingredients,
+        List<string> Seasonings,
+        List<RecipeStep> Steps,
+        List<string> Tags);
 }

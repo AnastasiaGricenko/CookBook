@@ -53,28 +53,40 @@ export interface Recipe extends RecipeCard {
   tags: string[];
 }
 
+/** Роли пользователя: регистрация создаёт user, admin — только сид. */
+export type UserRole = 'user' | 'admin';
+
 export interface User {
   id: string;
+  login: string;
+  fullName: string;
   email: string;
-  name: string;
+  role: UserRole;
   avatarUrl: string | null;
+}
+
+/** Пользователь в админ-панели: публичные поля плюс статус блокировки. */
+export interface AdminUser extends User {
+  isBanned: boolean;
+  createdAt: string;
 }
 
 /** Транспортная форма текущего пользователя (ответ auth.me / login / register). */
 export type MeDto = User;
 
 export interface LoginParams {
-  email: string;
+  login: string;
   password: string;
 }
 
 export interface RegisterParams {
   name: string;
+  login: string;
   email: string;
   password: string;
 }
 
-/** Тело запроса создания рецепта: автора сервер берёт из сессии. */
+/** Тело запроса создания/редактирования рецепта: автора сервер берёт из сессии. */
 export interface CreateRecipeParams {
   title: string;
   imageUrl: string;
