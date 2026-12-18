@@ -9,6 +9,6 @@
     "JwtKey": "local-dev-jwt-key-please-change-me-32+"
   },
   "ConnectionStrings": {
-    "Default": "Host=localhost;Port=5432;Database=kulibook;Username=postgres;Password=postgres"
+    "Default": "Host=localhost;Port=5432;Database=kulibook;Username=YOUR_USER;Password=YOUR_PASSWORD"
   }
 }

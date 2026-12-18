@@ -10,7 +10,7 @@ namespace CookBook.Tests;
 /// Общая фабрика приложения для интеграционных тестов. Ключ подписи задаётся
 /// в памяти (последним слоем конфигурации), поэтому тесты не зависят от local secrets.
 /// Тесты работают против реального PostgreSQL: строка подключения берётся из
-/// переменной окружения KULIBOOK_PG с фолбэком на локальную БД kulibook.
+/// переменной окружения KULIBOOK_PG (в CI — из секрета репозитория).
 /// Перед каждым тестовым классом схема пересоздаётся скриптом из docs/db,
 /// чтобы прогоны не зависели от данных, оставленных предыдущими тестами.
 /// </summary>
@@ -19,15 +19,15 @@ public sealed class CookBookFactory : WebApplicationFactory<Program>
     /// <summary>Тестовый ключ подписи JWT (не секрет, только для тестов).</summary>
     public const string TestJwtKey = "cookbook-tests-only-jwt-key-32+chars";
 
-    private const string DefaultConnectionString =
-        "Host=localhost;Port=5432;Database=kulibook;Username=postgres;Password=postgres";
-
     private static readonly object ResetGate = new();
     private bool _databaseReset;
 
     /// <summary>Строка подключения к PostgreSQL, используемая тестами.</summary>
     public static string ConnectionString { get; } =
-        Environment.GetEnvironmentVariable("KULIBOOK_PG") ?? DefaultConnectionString;
+        Environment.GetEnvironmentVariable("KULIBOOK_PG")
+        ?? throw new InvalidOperationException(
+            "Задайте строку подключения к PostgreSQL в переменной окружения KULIBOOK_PG " +
+            "(в CI она берётся из секрета репозитория).");
 
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)

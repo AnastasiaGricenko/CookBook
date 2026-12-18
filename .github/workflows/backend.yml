@@ -1,0 +1,55 @@
+# CI бэкенда: сборка решения и прогон xUnit-тестов против PostgreSQL в service-контейнере.
+name: backend
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    # Тестам нужна реальная БД: тестовая фабрика сама пересоздаёт схему,
+    # а RepositoryTests фабрику не использует и ждёт уже готовую схему.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -p 5432"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Тот же скрипт, что выполняется в pgAdmin: создаёт схему и демо-данные.
+      - name: Применение схемы БД
+        env:
+          PGPASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: >-
+          psql -h localhost -p 5432
+          -U "${{ secrets.POSTGRES_USER }}"
+          -d "${{ secrets.POSTGRES_DB }}"
+          -v ON_ERROR_STOP=1
+          -f backend/docs/db/kulibook_init.sql
+
+      # Строка подключения к тестовой БД берётся из секрета репозитория.
+      - name: Тесты
+        env:
+          KULIBOOK_PG: ${{ secrets.KULIBOOK_PG }}
+        run: dotnet test backend/CookBook.sln --nologo

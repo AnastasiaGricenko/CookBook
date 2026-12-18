@@ -52,9 +52,11 @@ psql -U postgres -d cookbookyammy -f backend/docs/db/kulibook_init.sql
 схему и засеивает демо-данные: двух пользователей и восемь рецептов.
 
 Строка подключения задаётся в `ConnectionStrings:Default`
-(`backend/CookBook.Api/appsettings.json`), переопределяется через
-`appsettings.Development.json`, user-secrets или переменную окружения
-`ConnectionStrings__Default`.
+(`backend/CookBook.Api/appsettings.json`, там она намеренно пустая) и
+переопределяется локально через gitignored `appsettings.Development.json`,
+user-secrets или переменную окружения `ConnectionStrings__Default`.
+Учётные данные PostgreSQL в репозитории не хранятся — в CI они берутся из
+GitHub Actions secrets.
 
 ### 2. Бэкенд
 
@@ -62,6 +64,7 @@ psql -U postgres -d cookbookyammy -f backend/docs/db/kulibook_init.sql
 cd backend/CookBook.Api
 # один раз: локальный конфиг с секретом (в git не попадает, см. .gitignore)
 cp appsettings.Development.json.template appsettings.Development.json
+#   замените YOUR_USER / YOUR_PASSWORD на свои данные PostgreSQL
 #   …или: dotnet user-secrets set "Auth:JwtKey" "local-dev-jwt-key-please-change-me-32+"
 dotnet run
 ```
@@ -95,21 +98,31 @@ httpOnly-cookie сессии ходит с каждым запросом.
 dotnet test backend/CookBook.sln
 ```
 
-Тестам нужна реальная PostgreSQL-база. По умолчанию используется
-`Database=kulibook;Username=postgres;Password=postgres`; если локальные
-параметры другие, передайте строку подключения через `KULIBOOK_PG`:
+Тестам нужна реальная PostgreSQL-база. Строка подключения передаётся через
+переменную окружения `KULIBOOK_PG` (в CI — из одноимённого секрета GitHub
+Actions); без неё тесты не запустятся:
 
 ```powershell
 # PowerShell
-$env:KULIBOOK_PG="Host=localhost;Port=5432;Database=cookbookyammy;Username=postgres;Password=datastacy"
+$env:KULIBOOK_PG="Host=localhost;Port=5432;Database=<база>;Username=<пользователь>;Password=<пароль>"
 dotnet test backend/CookBook.sln
 ```
 
 ```bash
 # bash
-KULIBOOK_PG="Host=localhost;Port=5432;Database=cookbookyammy;Username=postgres;Password=datastacy" \
+KULIBOOK_PG="Host=localhost;Port=5432;Database=<база>;Username=<пользователь>;Password=<пароль>" \
   dotnet test backend/CookBook.sln
 ```
+
+## CI и секреты
+
+Workflow `.github/workflows/backend.yml` не содержит учётных данных PostgreSQL:
+они хранятся в GitHub Actions secrets репозитория — `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, `POSTGRES_DB` (service-контейнер) и `KULIBOOK_PG`
+(строка подключения для тестов). Локальные данные подключения к приложению
+также не коммитятся: при необходимости они хранятся в секретах
+`DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_CONNECTION_STRING` или в
+gitignored `appsettings.Development.json` / user-secrets.
 
 Покрыто: доменные объекты-значения и тексты ошибок, PBKDF2 и JWT, регистрация и
 вход по логину, роли, блокировка пользователей и её влияние на вход и выданный
