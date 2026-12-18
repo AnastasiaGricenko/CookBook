@@ -17,13 +17,13 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: kulibook
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U ${{ secrets.POSTGRES_USER }}"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -39,10 +39,17 @@ jobs:
 
       # Тот же скрипт, что выполняется в pgAdmin: создаёт схему и демо-данные.
       - name: Применение схемы БД
-        run: psql "postgresql://postgres:postgres@localhost:5432/kulibook" -v ON_ERROR_STOP=1 -f backend/docs/db/kulibook_init.sql
+        env:
+          PGPASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: >-
+          psql -h localhost -p 5432
+          -U "${{ secrets.POSTGRES_USER }}"
+          -d "${{ secrets.POSTGRES_DB }}"
+          -v ON_ERROR_STOP=1
+          -f backend/docs/db/kulibook_init.sql
 
-      # Строка подключения та же, что по умолчанию в CookBookFactory.
+      # Строка подключения к тестовой БД берётся из секрета репозитория.
       - name: Тесты
         env:
-          KULIBOOK_PG: "Host=localhost;Port=5432;Database=kulibook;Username=postgres;Password=postgres"
+          KULIBOOK_PG: ${{ secrets.KULIBOOK_PG }}
         run: dotnet test backend/CookBook.sln --nologo
